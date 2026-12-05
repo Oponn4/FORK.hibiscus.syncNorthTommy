@@ -112,6 +112,9 @@ public class TraderepublicSynchronizeJobKontoauszug extends SyncNTSynchronizeJob
 		
 		this.pwrt = new PlayWrightRunnerThread(this, firefoxPath, headlessBrowser, webClient, TRADEREP_PLAYWRIGTH_LOGIN);
 		sessionCookies.clear();
+		// festes Browserprofil je Zugang + Geraete-Cookie der ersten Anmeldung, damit TR das Geraet wiedererkennt
+		this.pwrt.setProfileDir(TraderepublicDeviceStore.profileDir(user));
+		this.pwrt.setTrDeviceCookie(TraderepublicDeviceStore.getTrDevice(user));
 
 		ArrayList<KeyValue<String, String>> headers = new ArrayList<>();
 		

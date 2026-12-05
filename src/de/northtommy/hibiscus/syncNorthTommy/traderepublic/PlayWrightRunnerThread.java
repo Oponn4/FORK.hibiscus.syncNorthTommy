@@ -11,12 +11,14 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.htmlunit.WebClient;
 import org.json.JSONObject;
 
-import com.microsoft.playwright.Browser;
+import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.BrowserType;
 import com.microsoft.playwright.Playwright;
 
 import de.northtommy.hibiscus.syncNorthTommy.SyncNTSynchronizeJobKontoauszugLoggerI;
-import io.github.kihdev.playwright.stealth4j.Stealth4j;
+import com.microsoft.playwright.options.Cookie;
+
+import io.github.kihdev.playwright.stealth4j.Stealth4jKt;
 import io.github.kihdev.playwright.stealth4j.Stealth4jConfig;
 
 import de.willuhn.logging.Level;
@@ -40,6 +42,22 @@ public class PlayWrightRunnerThread extends Thread {
 
     // Abbruchsteuerung
     private volatile boolean running = true;
+
+    // Festes Browserprofil statt frischem Browser je Abruf: Cookies und Speicher der Web-App bleiben erhalten.
+    // Sonst meldet sich die Web-App bei jedem Abruf als neues Geraet, und TR schickt jedes Mal die Mail
+    // "Web-Login mit neuem Geraet" (trotz gespeicherter x-tr-device-info, siehe TraderepublicDeviceStore, 05.12.2026).
+    private volatile Path profileDir;
+    private volatile String trDeviceCookie;
+
+    /** Verzeichnis fuer das feste Browserprofil; null = frischer Browser wie bisher. */
+    public void setProfileDir(Path profileDir) {
+        this.profileDir = profileDir;
+    }
+
+    /** Geraete-Cookie der ersten Anmeldung, wird dem Browser vor dem Laden der Seite mitgegeben. */
+    public void setTrDeviceCookie(String trDeviceCookie) {
+        this.trDeviceCookie = trDeviceCookie;
+    }
 
     protected final SyncNTSynchronizeJobKontoauszugLoggerI syncJobLogger;
     protected final String firefoxPath;
@@ -77,7 +95,7 @@ public class PlayWrightRunnerThread extends Thread {
         syncJobLogger.log(Level.INFO, "Browser for Playwright is getting started...");
 
         com.microsoft.playwright.Page pwPage = null;
-        Browser browser = null;
+        BrowserContext context = null;
         // filled by the response listener, body is read outside of the event handler
         var lastWafResponse = new AtomicReference<com.microsoft.playwright.Response>();
         // closed at the end, otherwise one node driver process is left behind per sync
@@ -86,7 +104,7 @@ public class PlayWrightRunnerThread extends Thread {
         {
             playwright = Playwright.create();
             syncJobLogger.log(Level.INFO, "Playwright gestartet, waehle Browser...");
-            var options1 = new BrowserType.LaunchOptions().setHeadless(headlessBrowser);
+            var options1 = new BrowserType.LaunchPersistentContextOptions().setHeadless(headlessBrowser);
             var proxyConfig = webClient.getOptions().getProxyConfig();
             if (proxyConfig != null && proxyConfig.getProxyHost() != null)
             {
@@ -121,12 +139,25 @@ public class PlayWrightRunnerThread extends Thread {
             }
 
             syncJobLogger.log(Level.INFO, "Playwright gestartet, starte Browser...");
-            browser = playwright.firefox().launch(options1);
+            Path dir = profileDir;
+            if (dir == null) {
+                // leeres Wegwerf-Profil, verhaelt sich wie der fruehere frische Browser
+                dir = java.nio.file.Files.createTempDirectory("syncnt-tr-");
+                dir.toFile().deleteOnExit();
+            } else {
+                java.nio.file.Files.createDirectories(dir);
+                syncJobLogger.log(Level.INFO, "Verwende festes Browserprofil");
+            }
+            context = playwright.firefox().launchPersistentContext(dir, options1);
 
             syncJobLogger.log(Level.INFO, "Playwright gestartet, stealth context");
-            var stealthContext = Stealth4j.newStealthContext(browser, Stealth4jConfig.builder().navigatorLanguages(true, List.of("de-DE", "de")).build());
-            stealthContext.setExtraHTTPHeaders(Map.of("DNT", "1"));
-            pwPage = stealthContext.newPage();
+            Stealth4jKt.stealth(context, Stealth4jConfig.builder().navigatorLanguages(true, List.of("de-DE", "de")).build());
+            context.setExtraHTTPHeaders(Map.of("DNT", "1"));
+            var device = trDeviceCookie;
+            if (device != null && !device.isBlank()) {
+                context.addCookies(List.of(new Cookie("tr_device", device).setDomain(".traderepublic.com").setPath("/").setSecure(true)));
+            }
+            pwPage = context.pages().isEmpty() ? context.newPage() : context.pages().get(0);
 
             // listeners are registered before navigate: the first token and the first API request
             // (qr-challenges) happen around the load event
@@ -149,7 +180,7 @@ public class PlayWrightRunnerThread extends Thread {
         {
             syncJobLogger.log(Level.WARN, "Error starting Playwright: " + e.getMessage());
             if (pwPage != null) pwPage.close();
-            if (browser != null) browser.close();
+            if (context != null) context.close();
             closeQuietly(playwright);
             // break the Thread may lead to timeout waiting for token from outside - we cannot directly throw an exception
             return;
@@ -177,7 +208,7 @@ public class PlayWrightRunnerThread extends Thread {
         } finally {
             syncJobLogger.log(Level.INFO, "PlayWrightRunnerThread close browser");
             if (pwPage != null) pwPage.close();
-            if (browser != null) browser.close();
+            if (context != null) context.close();
             syncJobLogger.log(Level.INFO, "PlayWrightRunnerThread browser closed");
             closeQuietly(playwright);
         }

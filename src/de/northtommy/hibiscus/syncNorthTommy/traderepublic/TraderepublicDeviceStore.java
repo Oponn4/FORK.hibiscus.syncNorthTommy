@@ -56,6 +56,12 @@ final class TraderepublicDeviceStore
 		return true;
 	}
 
+	/** Verzeichnis fuer das feste Browserprofil dieses Zugangs (im Jameica-Arbeitsverzeichnis). */
+	static Path profileDir(String user)
+	{
+		return Path.of(Application.getConfig().getWorkDir(), "syncnt-traderepublic-browser", key(user));
+	}
+
 	private static String key(String user) {
 		try {
 			var digest = MessageDigest.getInstance("SHA-256").digest(String.valueOf(user).getBytes(StandardCharsets.UTF_8));
