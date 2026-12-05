@@ -152,12 +152,12 @@ public class TraderepublicSynchronizeJobKontoauszug extends SyncNTSynchronizeJob
 		// x-tr-platform, x-tr-app-version, x-tr-device-info as sent by the web app.
 		// Die Geraete-Kennung der ersten Anmeldung wird wiederverwendet (siehe TraderepublicDeviceStore), sonst
 		// gilt jeder Abruf als neues Geraet und TR schickt jedes Mal eine Mail.
-		String storedDeviceInfo = TraderepublicDeviceStore.getDeviceInfo(user);
+		String storedDeviceInfo = TraderepublicDeviceStore.withModel(TraderepublicDeviceStore.getDeviceInfo(user));
 		String storedTrDevice = TraderepublicDeviceStore.getTrDevice(user);
 		for (var trHeader : pwrt.trHeaders.entrySet()) {
 			String value = trHeader.getValue();
-			if (trHeader.getKey().equals("x-tr-device-info") && storedDeviceInfo != null) {
-				value = storedDeviceInfo;
+			if (trHeader.getKey().equals("x-tr-device-info")) {
+				value = storedDeviceInfo != null ? storedDeviceInfo : TraderepublicDeviceStore.withModel(value);
 			}
 			headers.add(new KeyValue<String, String>(trHeader.getKey(), value));
 		}
@@ -270,7 +270,8 @@ public class TraderepublicSynchronizeJobKontoauszug extends SyncNTSynchronizeJob
 		updatePercentComplete(5);
 		log(Level.INFO, "Login erfolgreich.");
 		try {
-			String usedDeviceInfo = storedDeviceInfo != null ? storedDeviceInfo : pwrt.trHeaders.get("x-tr-device-info");
+			String usedDeviceInfo = storedDeviceInfo != null ? storedDeviceInfo
+					: TraderepublicDeviceStore.withModel(pwrt.trHeaders.get("x-tr-device-info"));
 			TraderepublicDeviceStore.remember(user, usedDeviceInfo, sessionCookies.get("tr_device"));
 		} catch (Exception e) {
 			log(Level.WARN, "Ger\u00E4te-Kennung nicht gespeichert: " + e.getMessage());

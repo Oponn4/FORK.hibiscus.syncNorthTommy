@@ -56,6 +56,35 @@ final class TraderepublicDeviceStore
 		return true;
 	}
 
+	/** Modellname, den TR in der Login-Bestaetigung und der Geraetemail anzeigt (sonst "Unknown device"). */
+	static final String DEVICE_MODEL = "Hibiscus CT120";
+
+	/**
+	 * Setzt in x-tr-device-info (Base64-JSON) das Feld "model", direkt hinter stableDeviceId wie in der Web-App.
+	 * Firefox unter Linux liefert kein Modell, TR zeigt dann "Unknown device". Unlesbare Werte bleiben unveraendert.
+	 */
+	static String withModel(String deviceInfo)
+	{
+		if (deviceInfo == null || deviceInfo.isBlank())
+			return deviceInfo;
+		try {
+			String json = new String(java.util.Base64.getDecoder().decode(deviceInfo.trim()), StandardCharsets.UTF_8);
+			if (json.contains("\"model\""))
+				return deviceInfo;
+			int start = json.indexOf("\"stableDeviceId\"");
+			if (start < 0)
+				return deviceInfo;
+			int valueStart = json.indexOf('"', json.indexOf(':', start) + 1);
+			int valueEnd = json.indexOf('"', valueStart + 1);
+			if (valueStart < 0 || valueEnd < 0)
+				return deviceInfo;
+			String result = json.substring(0, valueEnd + 1) + ",\"model\":\"" + DEVICE_MODEL + "\"" + json.substring(valueEnd + 1);
+			return java.util.Base64.getEncoder().encodeToString(result.getBytes(StandardCharsets.UTF_8));
+		} catch (IllegalArgumentException e) {
+			return deviceInfo;
+		}
+	}
+
 	/** Verzeichnis fuer das feste Browserprofil dieses Zugangs (im Jameica-Arbeitsverzeichnis). */
 	static Path profileDir(String user)
 	{
