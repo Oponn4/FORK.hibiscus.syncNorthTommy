@@ -14,6 +14,7 @@ import org.json.JSONObject;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.BrowserType;
 import com.microsoft.playwright.Playwright;
+import com.microsoft.playwright.Route;
 
 import de.northtommy.hibiscus.syncNorthTommy.SyncNTSynchronizeJobKontoauszugLoggerI;
 import com.microsoft.playwright.options.Cookie;
@@ -48,10 +49,18 @@ public class PlayWrightRunnerThread extends Thread {
     // "Web-Login mit neuem Geraet" (trotz gespeicherter x-tr-device-info, siehe TraderepublicDeviceStore, 05.12.2026).
     private volatile Path profileDir;
     private volatile String trDeviceCookie;
+    // Geraetedaten, die auch der Browser an die API schicken soll. Sonst sieht TR je Login zwei verschiedene
+    // x-tr-device-info (Browser ohne, Plugin mit Modellname) und meldet jedes Mal ein neues Geraet (12.12.2026).
+    private volatile String deviceInfoOverride;
 
     /** Verzeichnis fuer das feste Browserprofil; null = frischer Browser wie bisher. */
     public void setProfileDir(Path profileDir) {
         this.profileDir = profileDir;
+    }
+
+    /** x-tr-device-info, das der Browser statt seines eigenen Werts an die API schickt; null = unveraendert. */
+    public void setDeviceInfoOverride(String deviceInfo) {
+        this.deviceInfoOverride = deviceInfo;
     }
 
     /** Geraete-Cookie der ersten Anmeldung, wird dem Browser vor dem Laden der Seite mitgegeben. */
@@ -156,6 +165,19 @@ public class PlayWrightRunnerThread extends Thread {
             var device = trDeviceCookie;
             if (device != null && !device.isBlank()) {
                 context.addCookies(List.of(new Cookie("tr_device", device).setDomain(".traderepublic.com").setPath("/").setSecure(true)));
+            }
+            var override = deviceInfoOverride;
+            if (override != null && !override.isBlank()) {
+                context.route(url -> url.contains(TRADEREP_API_HOST), route -> {
+                    var h = new HashMap<String, String>(route.request().headers());
+                    if (h.containsKey("x-tr-device-info")) {
+                        h.put("x-tr-device-info", override);
+                        route.resume(new Route.ResumeOptions().setHeaders(h));
+                    } else {
+                        route.resume();
+                    }
+                });
+                syncJobLogger.log(Level.INFO, "Browser nutzt die gespeicherten Ger\u00E4tedaten");
             }
             pwPage = context.pages().isEmpty() ? context.newPage() : context.pages().get(0);
 

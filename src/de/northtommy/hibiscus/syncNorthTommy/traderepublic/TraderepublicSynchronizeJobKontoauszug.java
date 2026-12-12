@@ -115,6 +115,7 @@ public class TraderepublicSynchronizeJobKontoauszug extends SyncNTSynchronizeJob
 		// festes Browserprofil je Zugang + Geraete-Cookie der ersten Anmeldung, damit TR das Geraet wiedererkennt
 		this.pwrt.setProfileDir(TraderepublicDeviceStore.profileDir(user));
 		this.pwrt.setTrDeviceCookie(TraderepublicDeviceStore.getTrDevice(user));
+		this.pwrt.setDeviceInfoOverride(TraderepublicDeviceStore.withModel(TraderepublicDeviceStore.getDeviceInfo(user)));
 
 		ArrayList<KeyValue<String, String>> headers = new ArrayList<>();
 		
