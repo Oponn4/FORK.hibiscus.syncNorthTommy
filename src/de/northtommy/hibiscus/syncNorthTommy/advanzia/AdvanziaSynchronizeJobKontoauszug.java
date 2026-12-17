@@ -68,7 +68,7 @@ public class AdvanziaSynchronizeJobKontoauszug extends SyncNTSynchronizeJobKonto
 	protected SynchronizeBackend getBackend() { return backend; }
 
 	@Override
-	public boolean process(Konto konto, boolean fetchSaldo, boolean fetchUmsatz, DBIterator<Umsatz> umsaetze, String user, String passwort) throws Exception
+	public boolean process(Konto konto, boolean fetchSaldo, boolean fetchUmsatz, boolean fetchAll, DBIterator<Umsatz> umsaetze, String user, String passwort) throws Exception
 	{
 		boolean headless = "false".equals(konto.getMeta(AdvanziaSynchronizeBackend.META_NOTHEADLESS, "false"));
 		preferSms = "true".equals(konto.getMeta(AdvanziaSynchronizeBackend.META_SMS, "false"));
